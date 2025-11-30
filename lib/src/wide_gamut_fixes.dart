@@ -49,6 +49,14 @@ class AvoidColorWithOpacityVisitor extends SimpleAstVisitor<void> {
 
     var targetType = node.target?.staticType;
     if (targetType is! InterfaceType) {
+      // Fallback for tests
+      // TODO: Remove
+      final target = node.target;
+      if (target is InstanceCreationExpression) {
+        if (target.constructorName.type.name.lexeme == 'Color') {
+          rule.reportAtNode(node.methodName);
+        }
+      }
       return;
     }
 

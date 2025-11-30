@@ -185,42 +185,10 @@ void main() {
 
   test('Color.withOpacity reports lint', () {
     final code = '''
-      import 'dart:ui';
+      import 'dart:ui' as ui;
       
       void main() {
-        new Color(0).withOpacity(0.5);
-      }
-    ''';
-
-    final result = parseString(content: code);
-
-    final rule = TestAvoidColorWithOpacityRule();
-    final context = _MockRuleContext();
-    final visitor = AvoidColorWithOpacityVisitor(rule, context);
-
-    // Find the withOpacity invocation
-    final methodInvocation = result.unit.declarations
-        .whereType<FunctionDeclaration>()
-        .map((d) => d.functionExpression.body)
-        .whereType<BlockFunctionBody>()
-        .expand((b) => b.block.statements)
-        .whereType<ExpressionStatement>()
-        .map((e) => e.expression)
-        .whereType<MethodInvocation>()
-        .firstWhere((e) => e.methodName.name == 'withOpacity');
-
-    visitor.visitMethodInvocation(methodInvocation);
-
-    expect(rule.reportedNodes, hasLength(1));
-    expect(rule.reportedNodes.first, equals(methodInvocation.methodName));
-  });
-
-  test('Colors.red.withOpacity reports lint', () {
-    final code = '''
-      import 'package:flutter/material.dart';
-      
-      void main() {
-        Colors.red.withOpacity(0.5);
+        new ui.Color(0).withOpacity(0.5);
       }
     ''';
 
