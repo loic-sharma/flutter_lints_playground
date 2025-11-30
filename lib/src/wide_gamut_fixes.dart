@@ -84,20 +84,28 @@ class UseColorWithValues extends ResolvedCorrectionProducer {
 
   @override
   CorrectionApplicability get applicability =>
-      CorrectionApplicability.singleLocation;
+      CorrectionApplicability.automatically;
 
   @override
   FixKind get fixKind => _useColorWithValuesKind;
 
   @override
   Future<void> compute(ChangeBuilder builder) async {
-    // TODO
-    // var awaitExpression = node;
-    // if (awaitExpression is AwaitExpression) {
-    //   var awaitToken = awaitExpression.awaitKeyword;
-    //   await builder.addDartFileEdit(file, (builder) {
-    //     builder.addDeletion(range.startStart(awaitToken, awaitToken.next!));
-    //   });
-    // }
+    final node = this.node;
+    if (node is! SimpleIdentifier) return;
+    final invocation = node.parent;
+    if (invocation is! MethodInvocation) return;
+
+    // Ensure we are looking at the method name
+    if (invocation.methodName != node) return;
+
+    // Check arguments
+    final arguments = invocation.argumentList.arguments;
+    if (arguments.length != 1) return;
+
+    await builder.addDartFileEdit(file, (builder) {
+      builder.addSimpleReplacement(range.node(node), 'withValues');
+      builder.addSimpleInsertion(arguments.first.offset, 'alpha: ');
+    });
   }
 }
