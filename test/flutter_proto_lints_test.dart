@@ -1,6 +1,7 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
-import 'package:flutter_proto_lints/main.dart';
+import 'package:flutter_proto_lints/src/bounded_viewport_rule.dart';
+import 'package:flutter_proto_lints/src/wide_gamut_fixes.dart';
 import 'package:test/test.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
@@ -9,7 +10,8 @@ import 'package:test_reflective_loader/test_reflective_loader.dart';
 void main() {
   // TODO: Enable once analyzer_testing supports Flutter tests.
   // defineReflectiveSuite(() {
-  //   defineReflectiveTests(ViewportBoundedHeightRuleTest);
+  //   defineReflectiveTests(BoundedViewportTest);
+  //   defineReflectiveTests(AvoidColorWithOpacityTest);
   // });
 
   // TODO: The tests use the new keyword to force the parser
@@ -32,7 +34,7 @@ void main() {
 
     final rule = TestRule();
     final context = _MockRuleContext();
-    final visitor = Visitor(rule, context);
+    final visitor = BoundedViewportVisitor(rule, context);
 
     // Find the ListView node
     final listView = result.unit.declarations
@@ -75,7 +77,7 @@ void main() {
 
     final rule = TestRule();
     final context = _MockRuleContext();
-    final visitor = Visitor(rule, context);
+    final visitor = BoundedViewportVisitor(rule, context);
 
     // Find the ListView node
     final listView = result.unit.declarations
@@ -117,7 +119,7 @@ void main() {
 
     final rule = TestRule();
     final context = _MockRuleContext();
-    final visitor = Visitor(rule, context);
+    final visitor = BoundedViewportVisitor(rule, context);
 
     // Find the ListView node
     final listView = result.unit.declarations
@@ -158,7 +160,7 @@ void main() {
 
     final rule = TestRule();
     final context = _MockRuleContext();
-    final visitor = Visitor(rule, context);
+    final visitor = BoundedViewportVisitor(rule, context);
 
     // Find the ListView node
     final listView = result.unit.declarations
@@ -180,9 +182,88 @@ void main() {
 
     expect(rule.reportedNodes, isEmpty);
   });
+
+  test('Color.withOpacity reports lint', () {
+    final code = '''
+      import 'dart:ui';
+      
+      void main() {
+        new Color(0).withOpacity(0.5);
+      }
+    ''';
+
+    final result = parseString(content: code);
+
+    final rule = TestAvoidColorWithOpacityRule();
+    final context = _MockRuleContext();
+    final visitor = AvoidColorWithOpacityVisitor(rule, context);
+
+    // Find the withOpacity invocation
+    final methodInvocation = result.unit.declarations
+        .whereType<FunctionDeclaration>()
+        .map((d) => d.functionExpression.body)
+        .whereType<BlockFunctionBody>()
+        .expand((b) => b.block.statements)
+        .whereType<ExpressionStatement>()
+        .map((e) => e.expression)
+        .whereType<MethodInvocation>()
+        .firstWhere((e) => e.methodName.name == 'withOpacity');
+
+    visitor.visitMethodInvocation(methodInvocation);
+
+    expect(rule.reportedNodes, hasLength(1));
+    expect(rule.reportedNodes.first, equals(methodInvocation.methodName));
+  });
+
+  test('Colors.red.withOpacity reports lint', () {
+    final code = '''
+      import 'package:flutter/material.dart';
+      
+      void main() {
+        Colors.red.withOpacity(0.5);
+      }
+    ''';
+
+    final result = parseString(content: code);
+
+    final rule = TestAvoidColorWithOpacityRule();
+    final context = _MockRuleContext();
+    final visitor = AvoidColorWithOpacityVisitor(rule, context);
+
+    // Find the withOpacity invocation
+    final methodInvocation = result.unit.declarations
+        .whereType<FunctionDeclaration>()
+        .map((d) => d.functionExpression.body)
+        .whereType<BlockFunctionBody>()
+        .expand((b) => b.block.statements)
+        .whereType<ExpressionStatement>()
+        .map((e) => e.expression)
+        .whereType<MethodInvocation>()
+        .firstWhere((e) => e.methodName.name == 'withOpacity');
+
+    visitor.visitMethodInvocation(methodInvocation);
+
+    expect(rule.reportedNodes, hasLength(1));
+    expect(rule.reportedNodes.first, equals(methodInvocation.methodName));
+  });
 }
 
-class TestRule extends ViewportBoundedHeightRule {
+class TestAvoidColorWithOpacityRule extends AvoidColorWithOpacityRule {
+  final List<AstNode> reportedNodes = [];
+
+  @override
+  void reportAtNode(
+    AstNode? node, {
+    List<Object>? arguments,
+    List<Object>? contextMessages,
+  }) {
+    if (node != null) {
+      reportedNodes.add(node);
+    }
+  }
+}
+
+class TestRule extends BoundedViewportRule {
   final List<AstNode> reportedNodes = [];
 
   @override
@@ -206,9 +287,9 @@ class _MockRuleContext implements RuleContext {
 }
 
 @reflectiveTest
-class ViewportBoundedHeightRuleTest extends AnalysisRuleTest {
+class BoundedViewportRuleTest extends AnalysisRuleTest {
   @override
-  String get analysisRule => ViewportBoundedHeightRule().name;
+  String get analysisRule => BoundedViewportRule().name;
 
   @override
   bool get addFlutterPackageDep => true;
@@ -221,6 +302,53 @@ void main() {
   Row(children: [
     ListView(),
   ]);
+}
+''');
+  }
+}
+
+@reflectiveTest
+class AvoidColorWithOpacityTest extends AnalysisRuleTest {
+  @override
+  String get analysisRule => AvoidColorWithOpacityRule().name;
+
+  @override
+  bool get addFlutterPackageDep => true;
+
+  Future<void> test_color_with_opacity() async {
+    await assertDiagnostics(
+      r'''
+import 'dart:ui';
+
+void main() {
+  Color(0).withOpacity(0.5);
+}
+''',
+      [lint(40, 11)],
+    );
+  }
+
+  Future<void> test_color_with_opacity_flutter() async {
+    await assertDiagnostics(
+      r'''
+import 'package:flutter/material.dart';
+
+void main() {
+  Colors.red.withOpacity(0.5);
+}
+''',
+      [lint(56, 11)],
+    );
+  }
+
+  Future<void> test_other_with_opacity() async {
+    await assertNoDiagnostics(r'''
+class A {
+  void withOpacity(double d) {}
+}
+
+void main() {
+  A().withOpacity(0.5);
 }
 ''');
   }
